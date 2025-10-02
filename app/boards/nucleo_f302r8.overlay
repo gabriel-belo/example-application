@@ -9,17 +9,195 @@
  * by Zephyr.
  */
 
-/ {
-	example_sensor: example-sensor {
-		compatible = "zephyr,example-sensor";
-		input-gpios = <&gpioc 13 (GPIO_PULL_UP | GPIO_ACTIVE_LOW)>;
+&i2c1{
+	status= "okay"		;
+	zephyr,pm-device-runtime-auto;
+	power-domains = <&power_domain_controller>;
+    pinctrl-0 = <&i2c1_default>;              
+    pinctrl-names = "default";                
+
+	baterry_charger:bq25121a@6a{
+			status = "okay";
+			compatible = "ti,bq25121a"; // A string de compatibilidade da Texas Instruments
+			reg = <0x6a>;              // Endereço I2C
+			// Propriedades adicionais:
+			// O driver pode exigir a definição de pinos de interrupção ou de controle
+			// Por exemplo, pinos de interrupção (IRQ):
+			// int-gpios = <&gpio0 20 GPIO_ACTIVE_LOW>; 
+	}
+
+	// 1. O nome do nó deve incluir o endereço I2C (0x36)
+	max_battery_level:max17048@36{
+		status= "okay";
+		compatible= "maxim,max17048";
+
+		// 2. A propriedade 'reg' é obrigatória para dispositivos I2C
+		//reg define o endereço de comunicação do dispositivo.
+		reg = <0x36>; 
+
+		#address-cells = <1>;
+		#size-cells= <0>;
+
+		//QSTRT
+		// qstrt-gpios = <&gpio0 12 GPIO_ACTIVE_HIGH>; 
+		// Propriedade customizada para uso no seu aplicativo C
+    	zephyr,qstrt-pin = <&gpio0 12 GPIO_ACTIVE_HIGH>; 
+		//ALRT
+		int-gpios= <&gpio0 21 GPIO_ACTIVE_LOW>; 
+		// power-domain
 	};
 
-	blink_led: blink-led {
-		compatible = "blink-gpio-led";
-		led-gpios = <&gpiob 13 GPIO_ACTIVE_HIGH>;
-		blink-period-ms = <1000>;
+
+	// Dentro de &i2c1
+	real_time_clock: rv3028@52 {
+		status = "okay";
+		compatible = "microcrystal,rv3028c7"; // Usando o C7 específico, se for o caso
+		reg = <0x52>;
+		backup-switch-mode = "level";
+		//CLKOUT
+		clkout-frequency = <32768>; // Clock de alta precisão
+		zephyr,deferred-init;
 	};
+
+
+
+};
+
+&spi1{
+		
+	status = "okay"; // Habilita o SPI do nRF9160
+	zephyr,pm-device-runtime-auto;
+	power-domains = <&power_domain_controller>;
+    pinctrl-0 = <&spi1_default>;              
+    pinctrl-names = "default";                
+
+    bmi270_accel_grsc: bmi270@0 { // O reg em SPI é a linha CS, vamos usar 0
+        status = "okay";
+        compatible = "bosch,bmi270"; 
+        reg = <0>; // Linha Chip Select 0
+        cs-gpios = <&gpio0 29 GPIO_ACTIVE_LOW>; // Pino CS
+		irq-gpios = <&gpio0 30 GPIO_ACTIVE_LOW>; // Pino INT1 do BMI270 conectado a um GPIO
+    	wakeup-source; // <--- Declara que o BMI270 pode acordar o sistema
+
+		// A energia do sensor vem da chave de carga TPS22916
+    	vin-supply = <&tps22916_switch>;
+
+		// Opcional, se o driver do BMI270 souber como desligar o chip internamente:
+        zephyr,pm-device-runtime-auto;
+		zephyr,deferred-init;
+
+		//INT
+
+        // ==========================================================
+        // ESTE É O NÓ QUE CRIA O BARRAMENTO I2C DENTRO DO BMI270
+        // ==========================================================
+        i2c_internal_bus: i2c@0 { 
+            // Indica que este nó é um barramento I2C
+            #address-cells = <1>;
+            #size-cells = <0>;
+
+            // ======================================================
+            // ESTE É O NÓ LIS2MDL, FILHO DO BARRAMENTO INTERNO DO BMI270
+            // ======================================================
+            lis2mdl_mag: lis2mdl@1e {
+                status = "okay";
+                compatible = "st,lis2mdl";
+                reg = <0x1e>; // Endereço I2C do LIS2MDL no barramento do BMI270
+				zephyr,deferred-init;
+				// O LIS2MDL não precisa de vin-supply aqui, pois ele é alimentado
+            	// pelo mesmo barramento que o BMI270 (VCC do BMI270).
+
+            };
+        };
+    };
+
+};
+
+/ {
+	// 1. Definições de Pinos (Pinctrl)
+    &pinctrl {
+        // Assume que &pinctrl é o nó controlador de pinctrl no seu dtsi base
+        i2c1_default: i2c1_default {
+            group0 {
+                psels = <NRF_PSEL(TWIM_SCL, 0, 10)>, // Exemplo: P0.10 para SCL
+                        <NRF_PSEL(TWIM_SDA, 0, 11)>; // Exemplo: P0.11 para SDA
+            };
+        };
+
+        spi1_default: spi1_default {
+            group0 {
+                psels = <NRF_PSEL(SPIM_SCK, 0, 8)>,  // Exemplo: P0.08 para SCK
+                        <NRF_PSEL(SPIM_MOSI, 0, 9)>, // Exemplo: P0.09 para MOSI
+                        <NRF_PSEL(SPIM_MISO, 0, 7)>; // Exemplo: P0.07 para MISO
+            };
+        };
+    };
+
+	// Nós que não usam I2C/SPI para comunicação, mas são controlados por GPIO
+    regulators {
+        tps62840_vddio: tps62840-buck {
+            status = "okay";
+            compatible = "ti,tps62840";
+            enable-gpios = <&gpio0 18 GPIO_ACTIVE_HIGH>; // Exemplo: Pino GPIO 18
+			// Definir Corretamente
+			// PROPRIEDADES DE REGULADOR:
+			regulator-name = "V_CORE_62840"; // Rótulo que o TPS22916 irá referenciar
+			regulator-min-microvolt = <3300000>; // Tensão mínima (3.3V)
+			regulator-max-microvolt = <3300000>; // Tensão máxima (3.3V)
+			zephyr,deferred-init;
+
+			//VSET
+			//STOP
+			//MODE
+			// Assumindo nomes de propriedades baseados em convenções DT:
+			// *Substitua os nomes abaixo pelo que o binding do TPS62840 realmente exige*
+			// vset-gpios = <&gpio0 26 GPIO_ACTIVE_HIGH>; 
+			// stop-gpios = <&gpio0 27 GPIO_ACTIVE_LOW>;  
+			// mode-gpios = <&gpio0 28 GPIO_ACTIVE_HIGH>; 
+        };
+        
+        tps22916_switch: tps22916-load-switch {
+            status = "okay";
+            compatible = "ti,tps22916";
+			// A entrada (VIN) vem do regulador principal
+			vin-supply = <&tps62840_vddio>; 
+			// O nRF9160 controla o EN da chave de carga
+			enable-gpios = <&gpio0 19 GPIO_ACTIVE_HIGH>; // Exemplo: Pino GPIO 19
+			regulator-name = "V_SENSORS_22916"; // Rótulo que os sensores irão referenciar
+			zephyr,deferred-init;
+        };
+        
+		// (LDO - Low-Dropout Regulator)
+		tps7a02_ldo: tps7a02-regulator {
+			status = "okay";
+			compatible = "ti,tps7a02";
+			enable-gpios = <&gpio0 20 GPIO_ACTIVE_HIGH>;
+			
+			// A entrada (VIN) vem do regulador principal
+			vin-supply = <&tps62840_vddio>; 
+			
+			// Definir Corretamente
+			// PROPRIEDADES DE REGULADOR:
+			regulator-name = "VDD_3V3_LDO"; // Nome amigável para a saída
+			regulator-min-microvolt = <3300000>; // Tensão mínima (3.3V)
+			regulator-max-microvolt = <3300000>; // Tensão máxima (3.3V)
+			zephyr,deferred-init;
+		};
+
+    };
+
+	&gnss {
+		status = "okay"; 
+		// Informa ao nRF9160 que a energia do módulo GNSS vem do TPS7A02
+		vin-supply = <&tps7a02_ldo>; 
+	};
+
+
+
+	// example_sensor: example-sensor {
+	// 	compatible = "zephyr,example-sensor";
+	// 	input-gpios = <&gpioc 13 (GPIO_PULL_UP | GPIO_ACTIVE_LOW)>;
+	// };
 };
 
 &gpioc {

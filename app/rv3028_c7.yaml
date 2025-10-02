@@ -1,0 +1,15 @@
+# Arquivo: bindings/rtc/rv3028_c7.yaml
+
+# Inclui os bindings padrão para dispositivos RTC
+# Isso garante que a propriedade 'alarms-count' e 'base.yaml' sejam incluídas.
+include: rtc-device.yaml
+
+# Define o nome compatível que será usado no devicetree
+compatible: "microcrystal,rv3028-c7"
+
+# Define as propriedades específicas deste RTC
+properties:
+  # Exemplo de propriedade específica do RV-3028-C7
+  battery-trickle-charger:
+    type: boolean
+    description: Habilita o carregador de gotejamento da bateria de backup

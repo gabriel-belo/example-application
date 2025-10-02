@@ -1,5 +1,6 @@
 # Copyright (c) 2021 Nordic Semiconductor ASA
 # SPDX-License-Identifier: Apache-2.0
+#Este projeto de software é compatível e deve ser compilado para o chip NRF52840
 
 config BOARD_CUSTOM_PLANK
 	select SOC_NRF52840_QIAA

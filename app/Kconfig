@@ -6,10 +6,16 @@
 # You can browse these options using the west targets menuconfig (terminal) or
 # guiconfig (GUI).
 
+#Essas linhas importam as configurações padrão do kernel Zephyr. Isso significa que, 
+#além das suas próprias configurações, o seu aplicativo também tem acesso a todas as opções de configuração do Zephyr.
 menu "Zephyr"
 source "Kconfig.zephyr"
 endmenu
 
+#Essas linhas definem que o seu projeto é um módulo Zephyr chamado "APP".
 module = APP
 module-str = APP
+
+#importa um arquivo de configuração específico do Zephyr para o subsistema de log.
+#Isso mostra como o Kconfig permite incluir funcionalidades de outros módulos do Zephyr em seu projeto.
 source "subsys/logging/Kconfig.template.log_config"
