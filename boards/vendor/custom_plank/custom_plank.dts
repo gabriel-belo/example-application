@@ -4,8 +4,10 @@
  */
 
 /dts-v1/;
-#include <nordic/nrf52840_qiaa.dtsi>
-#include "custom_plank-pinctrl.dtsi"
+//#include <nordic/nrf52840_qiaa.dtsi>
+#include <nordic/nrf9160_qiaa.dtsi>
+#include "nrf9160-pinctrl.dtsi"
+//#include "custom_plank-pinctrl.dtsi"
 
 / {
 	model = "Custom Plank Board";
