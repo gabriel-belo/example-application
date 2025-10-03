@@ -8,7 +8,7 @@
  * how the example-application can be built on sample boards already provided
  * by Zephyr.
  */
-
+// Olá
 &i2c1{
 	status= "okay"		;
 	zephyr,pm-device-runtime-auto;
